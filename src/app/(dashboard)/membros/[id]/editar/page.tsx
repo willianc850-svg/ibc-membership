@@ -11,6 +11,7 @@ import { usePermissao } from '@/lib/hooks/usePermissao'
 import { ChevronLeft, Save, User, Phone, Heart, Shield, ChevronRight } from 'lucide-react'
 import { VincularContaMembro } from '@/components/VincularConta'
 import LogoIbc from '@/components/LogoIbc'
+import SelectIgreja from '@/components/SelectIgreja'
 
 // Função de máscara movida para fora para melhor performance (não é recriada a cada render)
 function mascaraTelefone(valor: string) {
@@ -54,6 +55,7 @@ type Formulario = {
   data_batismo_aguas: string
   ano_batismo_aguas: string
   so_ano_batismo_aguas: boolean
+  igreja_id: string
   igreja_procedencia: string
   cursos_teologicos: string
   concluiu_integracao: boolean
@@ -76,7 +78,7 @@ const vazio: Formulario = {
   telefone: '', email: '', rua: '', numero: '', complemento: '', bairro: '', cidade: '', cep: '',
   data_casamento: '', tem_filhos: false, filhos_info: '',
   status_membresia: 'Visitante', data_admissao: '', forma_admissao: '',
-  data_batismo_aguas: '', ano_batismo_aguas: '', so_ano_batismo_aguas: false, igreja_procedencia: '',
+  data_batismo_aguas: '', ano_batismo_aguas: '', so_ano_batismo_aguas: false, igreja_id: '', igreja_procedencia: '',
   cursos_teologicos: '', concluiu_integracao: false,
   alergias_restricoes: '', tipo_sanguineo: '', contato_emergencia_nome: '',
   contato_emergencia_telefone: '', habilidades: '', tamanho_camiseta: '',
@@ -171,6 +173,7 @@ function EditarMembroConteudo() {
           escolaridade:                data.escolaridade ?? '',
           profissao:                   data.profissao ?? '',
           filhos_info:                 data.filhos_info ?? '',
+          igreja_id:                    data.igreja_id ?? '',
           igreja_procedencia:          data.igreja_procedencia ?? '',
           cursos_teologicos:           data.cursos_teologicos ?? '',
           alergias_restricoes:         data.alergias_restricoes ?? '',
@@ -271,6 +274,7 @@ const payload = {
   ano_batismo_aguas:           form.so_ano_batismo_aguas ? (form.ano_batismo_aguas || null) : null,
   so_ano_batismo_aguas:        form.so_ano_batismo_aguas,
   forma_admissao:              form.forma_admissao || null,
+  igreja_id:                   form.igreja_id || null,
   igreja_procedencia:          form.igreja_procedencia || null,
   cursos_teologicos:           form.cursos_teologicos || null,
   concluiu_integracao:         form.concluiu_integracao,
@@ -554,6 +558,13 @@ const payload = {
                 <option data-cy="optFormaAdmissaoBatismo">Batismo</option><option data-cy="optFormaAdmissaoAclamacao">Aclamação</option>
                 <option data-cy="optFormaAdmissaoCarta">Carta de Transferência</option>
               </select>
+            </Campo>
+            <Campo label="Pertence a qual igreja?">
+              <SelectIgreja
+                className={selectClass}
+                value={form.igreja_id}
+                onChange={(id) => set('igreja_id', id)}
+              />
             </Campo>
             <Campo label="Igreja de procedência">
               <input data-cy="inputIgrejaProcedencia" className={inputClass} value={form.igreja_procedencia}

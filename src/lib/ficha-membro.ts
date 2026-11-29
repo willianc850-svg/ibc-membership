@@ -24,6 +24,7 @@ export type FichaMembro = {
   data_batismo_aguas: string
   ano_batismo_aguas: string
   so_ano_batismo_aguas: boolean
+  igreja_id: string
   igreja_procedencia: string
   cursos_teologicos: string
   concluiu_integracao: boolean
@@ -63,6 +64,7 @@ export const FICHA_INICIAL: FichaMembro = {
   data_batismo_aguas: '',
   ano_batismo_aguas: '',
   so_ano_batismo_aguas: false,
+  igreja_id: '',
   igreja_procedencia: '',
   cursos_teologicos: '',
   concluiu_integracao: false,
@@ -172,6 +174,11 @@ export function sanitizarFichaPublica(raw: unknown): FichaMembro {
   else ficha.ano_batismo_aguas = ''
   if (!ficha.tem_filhos) ficha.filhos_info = ''
 
+  const igrejaId = texto(origem.igreja_id, 36)
+  ficha.igreja_id = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(igrejaId)
+    ? igrejaId
+    : ''
+
   return ficha
 }
 
@@ -216,6 +223,7 @@ export function fichaParaInsertMembros(
     data_batismo_aguas: ficha.so_ano_batismo_aguas ? null : vazioParaNulo(ficha.data_batismo_aguas),
     ano_batismo_aguas: ficha.so_ano_batismo_aguas ? anoOuNulo(ficha.ano_batismo_aguas) : null,
     so_ano_batismo_aguas: ficha.so_ano_batismo_aguas,
+    igreja_id: vazioParaNulo(ficha.igreja_id),
     igreja_procedencia: vazioParaNulo(ficha.igreja_procedencia),
     cursos_teologicos: vazioParaNulo(ficha.cursos_teologicos),
     concluiu_integracao: false,

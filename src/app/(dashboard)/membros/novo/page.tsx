@@ -9,6 +9,7 @@ import Link from 'next/link'
 import AcessoGuard from '@/components/AcessoGuard'
 import { usePermissao } from '@/lib/hooks/usePermissao'
 import LogoIbc from '@/components/LogoIbc'
+import SelectIgreja from '@/components/SelectIgreja'
 
 const abas = [
   { id: 'pessoal',   label: 'Pessoal',      icone: User    },
@@ -48,6 +49,7 @@ type Formulario = {
   data_batismo_aguas: string
   ano_batismo_aguas: string
   so_ano_batismo_aguas: boolean
+  igreja_id: string
   igreja_procedencia: string
   cursos_teologicos: string
   concluiu_integracao: boolean
@@ -69,7 +71,7 @@ const inicial: Formulario = {
   telefone: '', email: '', rua: '', numero: '', complemento: '', bairro: '', cidade: '', cep: '',
   data_casamento: '', tem_filhos: false, filhos_info: '',
   status_membresia: '', data_admissao: '', forma_admissao: '',
-  data_batismo_aguas: '', ano_batismo_aguas: '', so_ano_batismo_aguas: false, igreja_procedencia: '',
+  data_batismo_aguas: '', ano_batismo_aguas: '', so_ano_batismo_aguas: false, igreja_id: '', igreja_procedencia: '',
   cursos_teologicos: '', concluiu_integracao: false,
   alergias_restricoes: '', tipo_sanguineo: '', contato_emergencia_nome: '',
   contato_emergencia_telefone: '', habilidades: '', tamanho_camiseta: '',
@@ -477,6 +479,14 @@ function NovoMembroConteudo() {
                 </div>
               </Campo>
             </div>
+            <Campo label="Pertence a qual igreja?">
+              <SelectIgreja
+                className={selectClass}
+                value={form.igreja_id}
+                onChange={(id) => set('igreja_id', id)}
+                preencherPadrao
+              />
+            </Campo>
             <Campo label="Igreja de procedência">
               <input data-cy="inputIgrejaProcedencia" className={inputClass} placeholder="Se veio de outra igreja"
                 value={form.igreja_procedencia}

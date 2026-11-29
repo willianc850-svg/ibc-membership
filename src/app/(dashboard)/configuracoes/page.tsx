@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { usePermissao } from '@/lib/hooks/usePermissao'
 import { labelRole } from '@/lib/tesouraria'
 import { VincularFichaUsuario } from '@/components/VincularConta'
+import IgrejasConfig from '@/components/IgrejasConfig'
 import ModalConfirmacao from '@/components/ModalConfirmacao'
 import {
   Settings, User, Lock, Save, Loader2,
@@ -351,6 +352,8 @@ export default function ConfiguracoesPage() {
           )}
         </div>
       )}
+
+      {isSuperAdmin && <IgrejasConfig />}
 
       <div className="bg-white border border-gray-200 rounded-2xl p-5 flex items-start gap-3">
         <Smartphone size={20} className="text-indigo-600 shrink-0 mt-0.5" />

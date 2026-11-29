@@ -8,6 +8,7 @@ import {
   textoBatismo,
   type FichaMembro,
 } from '@/lib/ficha-membro'
+import SelectIgreja, { useIgrejas } from '@/components/SelectIgreja'
 
 export const inputFichaClass =
   'w-full min-h-11 border border-gray-300 rounded-lg px-3 py-2.5 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500'
@@ -314,6 +315,14 @@ export default function FichaMembroCampos({
               <option data-cy="optFormaAdmissaoCarta">Carta de Transferência</option>
             </select>
           </CampoFicha>
+          <CampoFicha label="Pertence a qual igreja?">
+            <SelectIgreja
+              className={selectFichaClass}
+              value={form.igreja_id}
+              onChange={(id) => set('igreja_id', id)}
+              preencherPadrao
+            />
+          </CampoFicha>
           <CampoFicha label="Igreja de procedência">
             <input
               data-cy="inputIgrejaProcedencia"
@@ -476,6 +485,9 @@ function enderecoFicha(f: FichaMembro) {
 }
 
 export function FichaMembroLeitura({ form, fotoUrl }: { form: FichaMembro; fotoUrl?: string | null }) {
+  const igrejas = useIgrejas()
+  const nomeIgreja = igrejas.find((igreja) => igreja.id === form.igreja_id)?.nome ?? ''
+
   return (
     <div className="space-y-5 text-left">
       <div className="flex items-center gap-3">
@@ -527,6 +539,7 @@ export function FichaMembroLeitura({ form, fotoUrl }: { form: FichaMembro; fotoU
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <ItemLeitura label="Frequenta desde" valor={textoAdmissao(form)} />
           <ItemLeitura label="Forma de admissão" valor={form.forma_admissao} />
+          <ItemLeitura label="Igreja" valor={nomeIgreja} />
           <ItemLeitura label="Igreja de procedência" valor={form.igreja_procedencia} />
           <ItemLeitura label="Batismo nas águas" valor={textoBatismo(form)} />
           <ItemLeitura label="Cursos teológicos" valor={form.cursos_teologicos} full />

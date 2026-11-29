@@ -41,6 +41,8 @@ type Membro = {
   data_batismo_aguas: string | null
   ano_batismo_aguas: number | null
   so_ano_batismo_aguas: boolean
+  igreja_id: string | null
+  igrejas: { nome: string } | null
   igreja_procedencia: string | null
   cursos_teologicos: string | null
   concluiu_integracao: boolean
@@ -103,13 +105,14 @@ function Secao({ icone: Icone, titulo, children }: {
   )
 }
 
-function Item({ label, valor, fullWidth }: {
+function Item({ label, valor, fullWidth, cy }: {
   label: string
   valor: string | null | undefined
   fullWidth?: boolean
+  cy?: string
 }) {
   return (
-    <div className={fullWidth ? 'sm:col-span-2' : ''}>
+    <div className={fullWidth ? 'sm:col-span-2' : ''} data-cy={cy}>
       <p className="text-xs text-gray-400 mb-0.5">{label}</p>
       <p className="text-sm text-gray-900 font-medium">{valor || '—'}</p>
     </div>
@@ -140,7 +143,7 @@ export default function PerfilMembroPage() {
     async function carregar() {
       const { data, error } = await supabase
         .from('membros')
-        .select('*')
+        .select('*, igrejas(nome)')
         .eq('id', id)
         .single()
 
@@ -301,6 +304,7 @@ export default function PerfilMembroPage() {
         <Item label="Status de membresia" valor={membro.status_membresia} />
         <Item label="Forma de admissão" valor={membro.forma_admissao} />
         <Item label="Data de admissão" valor={exibirAdmissao(membro)} />
+        <Item label="Igreja" valor={membro.igrejas?.nome} cy="valorIgrejaMembro" />
         <Item label="Igreja de procedência" valor={membro.igreja_procedencia} />
         <Item label="Batismo nas águas" valor={exibirBatismo(membro)} />
         <Item label="Cursos teológicos" valor={membro.cursos_teologicos} fullWidth />
