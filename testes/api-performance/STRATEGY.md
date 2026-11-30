@@ -104,6 +104,6 @@ Critérios de tempo e taxa de erro, quando existirem, são SLOs deste trabalho d
 
 ## Evidência
 
-- Screenshots do Collection Runner: `evidence/screenshots/`
-- Achados (status real ≠ matriz): `evidence/findings/`
+- Screenshots do Collection Runner: `evidencias/capturas/`
+- Achados (status real ≠ matriz): `evidencias/achados/`
 - Relatório da execução: [reports/api-test-report.md](reports/api-test-report.md)

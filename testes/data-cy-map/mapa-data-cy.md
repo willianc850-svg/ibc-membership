@@ -1,25 +1,21 @@
 # Mapa de `data-cy` — IBC Membership
 
-Seletores para Cypress: `cy.get('[data-cy=btnEntrar]')`.
-Listas dinâmicas: `cy.get(\`[data-cy=btnEditarMembroDesktop-${id}]\`)`.
-Valores com espaço (tags de gasto, cidade): use aspas — `cy.get('[data-cy="optTag-Manutenção predial"]')`.
-
 ## Convenção
 
-| Prefixo | Uso | Exemplo |
-|---------|-----|---------|
-| `btn` | botão ou link com aparência de botão | `btnNovoMembro` |
-| `link` | item de menu ou link de texto | `linkEsqueciSenha` |
-| `input` | text, email, tel, date, search, password | `inputNomeCompleto` |
-| `file` | `input type="file"` | `fileFotoCadastro` |
-| `select` / `opt` | dropdown e opções | `selectStatusMembro`, `optPastor` |
-| `check` | checkbox | `checkTemFilhos` |
-| `textarea` | área de texto | `textareaPauta` |
-| `tab` | aba da ficha | `tabFicha-pessoal` |
-| `item` | linha/card de lista | `membroItemDesktop-<id>` |
-| `modal` | modal | `modalConfirmacao` |
-| `page` | raiz da tela | `pageMembros` |
-| `msg` / `loading` / `vazio` / `total` | asserção | `msgErroLogin` |
+| Prefixo                               | Uso                                      | Exemplo                           |
+| ------------------------------------- | ---------------------------------------- | --------------------------------- |
+| `btn`                                 | botão ou link com aparência de botão     | `btnNovoMembro`                   |
+| `link`                                | item de menu ou link de texto            | `linkEsqueciSenha`                |
+| `input`                               | text, email, tel, date, search, password | `inputNomeCompleto`               |
+| `file`                                | `input type="file"`                      | `fileFotoCadastro`                |
+| `select` / `opt`                      | dropdown e opções                        | `selectStatusMembro`, `optPastor` |
+| `check`                               | checkbox                                 | `checkTemFilhos`                  |
+| `textarea`                            | área de texto                            | `textareaPauta`                   |
+| `tab`                                 | aba da ficha                             | `tabFicha-pessoal`                |
+| `item`                                | linha/card de lista                      | `membroItemDesktop-<id>`          |
+| `modal`                               | modal                                    | `modalConfirmacao`                |
+| `page`                                | raiz da tela                             | `pageMembros`                     |
+| `msg` / `loading` / `vazio` / `total` | asserção                                 | `msgErroLogin`                    |
 
 Listas usam o id do registro. Conteúdo duplicado (mobile/desktop, sidebar/drawer) recebe sufixo de contexto.
 

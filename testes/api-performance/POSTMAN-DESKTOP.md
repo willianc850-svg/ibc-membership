@@ -200,7 +200,7 @@ RLS no PostgREST costuma aparecer como **200 com `[]`** no GET (não 403) e **40
 3. Marque `00-auth` primeiro (grava o token).
 4. Não marque requests Next no mesmo run se o cookie não for dessa role.
 5. Delay 200–500 ms. Iterations = 1.
-6. Screenshot do resumo em `evidence/screenshots/`.
+6. Screenshot do resumo em `evidencias/capturas/`.
 7. Preencha [reports/api-test-report.md](reports/api-test-report.md): data, environment, pass/fail, findings.
 
 Newman (`scripts/newman-smoke.sh`) fica para depois, quando a collection estiver exportada.

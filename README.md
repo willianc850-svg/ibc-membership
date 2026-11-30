@@ -16,26 +16,26 @@ Sistema de gestão de membros para igrejas, com Next.js, Supabase e Tailwind CSS
 
 ## Stack
 
-| Camada | Tecnologia |
-|---|---|
-| App | Next.js 16 (App Router), TypeScript, Tailwind CSS v4 |
-| Dados e auth | Supabase (PostgreSQL, Auth, RLS, Storage) |
-| UI | Recharts, Lucide |
-| Exportação | SheetJS (xlsx), jsPDF |
-| IA (ATA) | Gemini (`GEMINI_API_KEY`) |
-| E2E | Cypress 16 |
-| Deploy | Vercel |
+| Camada       | Tecnologia                                           |
+| ------------ | ---------------------------------------------------- |
+| App          | Next.js 16 (App Router), TypeScript, Tailwind CSS v4 |
+| Dados e auth | Supabase (PostgreSQL, Auth, RLS, Storage)            |
+| UI           | Recharts, Lucide                                     |
+| Exportação   | SheetJS (xlsx), jsPDF                                |
+| IA (ATA)     | Gemini (`GEMINI_API_KEY`)                            |
+| E2E          | Cypress 16                                           |
+| Deploy       | Vercel                                               |
 
 O CRUD principal (membros, PGM, ministérios, tesouraria, etc.) vai do browser ao PostgREST do Supabase. As rotas em `src/app/api/` cobrem cadastro QR, gestão de usuários, vínculo conta–membro e geração de ATA.
 
 ## Papéis
 
-| Role | Recorte |
-|---|---|
-| `SUPER_ADMIN` | Acesso total, inclusive tesouraria, documentos e gestão de usuários |
-| `ADMIN` | Membros, PGM, ministérios, reuniões, relatórios e documentos; convite só de USER que ele criou; sem tesouraria |
-| `TESOUREIRO` | Como ADMIN operacional + tesouraria; sem documentos; convite só de USER que ele criou |
-| `USER` | Consulta membros, PGM e ministérios; edita só o próprio membro (`membros.user_id`); sem reuniões, relatórios, tesouraria nem documentos |
+| Role          | Recorte                                                                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `SUPER_ADMIN` | Acesso total, inclusive tesouraria, documentos e gestão de usuários                                                                     |
+| `ADMIN`       | Membros, PGM, ministérios, reuniões, relatórios e documentos; convite só de USER que ele criou; sem tesouraria                          |
+| `TESOUREIRO`  | Como ADMIN operacional + tesouraria; sem documentos; convite só de USER que ele criou                                                   |
+| `USER`        | Consulta membros, PGM e ministérios; edita só o próprio membro (`membros.user_id`); sem reuniões, relatórios, tesouraria nem documentos |
 
 O primeiro usuário vira SUPER_ADMIN no SQL Editor:
 
@@ -74,11 +74,11 @@ npm run dev
 
 Alvo oficial das suítes automatizadas: **homologação**, não produção.
 
-| Tipo | Onde |
-|---|---|
-| Plano e casos manuais | [TESTING/plano-de-testes-ibc/TESTING.md](TESTING/plano-de-testes-ibc/TESTING.md) |
-| E2E (Cypress) | [cypress/README.md](cypress/README.md) — `npm run test:e2e` / `npm run test:e2e:open` |
-| API e performance | [TESTING/api-performance/POSTMAN-DESKTOP.md](TESTING/api-performance/POSTMAN-DESKTOP.md) — collections ainda vazias; você cria no Desktop App |
+| Tipo                 | Onde                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estratégia de testes | [testes/plano-de-testes-ibc/estrategia-de-testes.md](testes/plano-de-testes-ibc/estrategia-de-testes.md)                                    |
+| E2E (Cypress)        | [cypress/README.md](cypress/README.md) — `npm run test:e2e` / `npm run test:e2e:open`                                                       |
+| API e performance    | [testes/api-performance/POSTMAN-DESKTOP.md](testes/api-performance/POSTMAN-DESKTOP.md) — collections ainda vazias; você cria no Desktop App |
 
 Antes do Cypress em homolog, rode `docs/homolog-reset-testes.sql` e use as contas de `cypress.env.example.json` (copie para `cypress.env.json`, gitignored).
 

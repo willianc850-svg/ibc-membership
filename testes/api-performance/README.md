@@ -23,7 +23,7 @@ Visitante é `membros.status_membresia`, não um endpoint.
 | `postman/environments/` | Copiar `*.example.json` para `*.local.json` (gitignored) |
 | `scripts/` | Newman e k6, quando existirem |
 | `results/` | Saída de runner e métricas |
-| `evidence/` | Screenshots e findings |
+| `evidencias/` | Screenshots e findings |
 | `reports/` | Relatórios após a primeira execução |
 
 Critérios de tempo e taxa de erro, quando definidos, são SLOs deste trabalho de QA — não requisitos oficiais do produto.
