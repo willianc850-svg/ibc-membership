@@ -24,4 +24,4 @@ npx cypress run --config baseUrl=https://HOMOLOG
 
 Cypress 16: senhas vêm de `cypress.env.json` via `cy.env()`, não `Cypress.env()`.
 
-Seletores: `TESTING/testes-automatizados-ibc/mapa-data-cy.md`.
+Seletores: `testes/testes-automatizados-ibc/mapa-data-cy.md`.
