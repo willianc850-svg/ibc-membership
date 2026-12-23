@@ -10,6 +10,12 @@ export type CategoriaLancamento =
   | 'outros_gastos'
   | 'ofertas_saida'
 
+export type ComprovanteLancamento = {
+  id: string
+  path: string
+  nome: string
+}
+
 export type Lancamento = {
   id: string
   data: string
@@ -20,6 +26,7 @@ export type Lancamento = {
   categoria: CategoriaLancamento
   tag: string | null
   comprovante_path: string | null
+  lancamento_comprovantes?: ComprovanteLancamento[]
   conta_no_total: boolean
   criado_por: string | null
   created_at: string
@@ -61,6 +68,25 @@ export const BLOCOS_GASTO: { categoria: CategoriaLancamento; titulo: string }[] 
 ]
 
 export const BUCKET_COMPROVANTES = 'comprovantes-tesouraria'
+
+export const ACCEPT_COMPROVANTE = '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp'
+
+const TIPOS_COMPROVANTE = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+
+export function erroDoComprovante(arquivo: File) {
+  const tipoOk = TIPOS_COMPROVANTE.includes(arquivo.type) || /\.(pdf|jpe?g|png|webp)$/i.test(arquivo.name)
+  if (!tipoOk) return 'O comprovante deve ser PDF, JPG, PNG ou WEBP.'
+  if (arquivo.size > 10 * 1024 * 1024) return 'Cada comprovante deve ter no máximo 10MB.'
+  return null
+}
+
+export function comprovantesDoLancamento(item: Lancamento): ComprovanteLancamento[] {
+  if (item.lancamento_comprovantes?.length) return item.lancamento_comprovantes
+  if (item.comprovante_path) {
+    return [{ id: '', path: item.comprovante_path, nome: 'Comprovante' }]
+  }
+  return []
+}
 
 export const MESES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
