@@ -6,14 +6,16 @@ Estratégia (categorias, matriz de authz, o que fica de fora): [STRATEGY.md](STR
 
 Alvo: **homologação**. Produção fora. Nunca `service_role` no Postman.
 
+A collection já está em [postman/collections/ibc-api.postman_collection.json](postman/collections/ibc-api.postman_collection.json). Antes de dar Send, leia [postman/collections/avisos.md](postman/collections/avisos.md).
+
 ## O que este sistema realmente expõe
 
 Não existe um REST Next para membros/PGM/reuniões. São **duas superfícies**:
 
-| Superfície | Base | Auth | O que cobre |
-|---|---|---|---|
-| Route Handlers | `{{baseUrl}}` | **cookie** do `@supabase/ssr` (não Bearer) | cadastro QR, usuários, vínculo, ATA |
-| PostgREST | `{{supabaseUrl}}/rest/v1` | `apikey` + `Authorization: Bearer {{access_token}}` | CRUD da UI (membros, PGM, ministérios, reuniões, tesouraria, documentos) |
+| Superfície     | Base                      | Auth                                                | O que cobre                                                              |
+| -------------- | ------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------ |
+| Route Handlers | `{{baseUrl}}`             | **cookie** do `@supabase/ssr` (não Bearer)          | cadastro QR, usuários, vínculo, ATA                                      |
+| PostgREST      | `{{supabaseUrl}}/rest/v1` | `apikey` + `Authorization: Bearer {{access_token}}` | CRUD da UI (membros, PGM, ministérios, reuniões, tesouraria, documentos) |
 
 Visitante é `membros.status_membresia`, não um endpoint.
 
@@ -23,7 +25,7 @@ Rotas Next reais hoje:
 - `GET/POST /api/cadastro/pendentes` — SUPER_ADMIN / ADMIN / TESOUREIRO
 - `GET/POST/PUT/DELETE /api/admin` e `/api/admin/usuarios` — mesmos papéis
 - `POST /api/admin/vincular` e `POST /api/admin/usuarios/reenviar`
-- `POST /api/gerar-ata` — **hoje sem auth** (teste de authz, não de carga)
+- `POST /api/gerar-ata` — rota removida do código; não está na collection
 
 O caso antigo `POST /api/admin/criar-usuario` **não existe**. Criar usuário é `POST /api/admin` (ou `/api/admin/usuarios`). ADMIN **pode** criar USER; 403 entra para USER, ou ADMIN tentando criar ADMIN/TESOUREIRO.
 
@@ -32,7 +34,7 @@ O caso antigo `POST /api/admin/criar-usuario` **não existe**. Criar usuário é
 1. Instale o [Postman Desktop](https://www.postman.com/downloads/) (Windows).
 2. Tenha a URL de homolog (não [ibc-membership.vercel.app](https://ibc-membership.vercel.app) — isso é produção).
 3. Tenha `NEXT_PUBLIC_SUPABASE_URL` e **anon key** do projeto de homolog (Settings → API). Só a `anon`.
-4. Use as 4 contas de [../../cypress.env.example.json](../../cypress.env.example.json): `superadmin@teste.com`, `diretoria@teste.com`, `tesoureiro@teste.com`, `usuario@teste.com`.
+4. No environment de SUPER_ADMIN use `willianc850@gmail.com`. As outras contas de [../../cypress.env.example.json](../../cypress.env.example.json) são `diretoria@teste.com`, `tesoureiro@teste.com` e `usuario@teste.com`.
 5. Se o banco de homolog estiver sujo, rode [../../docs/homolog-reset-testes.sql](../../docs/homolog-reset-testes.sql) no SQL Editor **desse** projeto.
 
 ## 1. Ambiente (não cole senha no Git)
@@ -52,27 +54,29 @@ No Desktop:
 
 Crie 4 environments (um por role) — por exemplo `IBC Homolog SUPER_ADMIN`, `IBC Homolog ADMIN`, `IBC Homolog TESOUREIRO`, `IBC Homolog USER` — copiando o mesmo `baseUrl` / `supabaseUrl` / `anonKey` e trocando só `email` e `password`. Authz é o núcleo deste sistema.
 
-| Environment | email |
-|---|---|
-| SUPER_ADMIN | `superadmin@teste.com` |
-| ADMIN | `diretoria@teste.com` |
-| TESOUREIRO | `tesoureiro@teste.com` |
-| USER | `usuario@teste.com` |
+| Environment | email                   |
+| ----------- | ----------------------- |
+| SUPER_ADMIN | `willianc850@gmail.com` |
+| ADMIN       | `diretoria@teste.com`   |
+| TESOUREIRO  | `tesoureiro@teste.com`  |
+| USER        | `usuario@teste.com`     |
 
-## 2. Collection: pastas certas
+## 2. Collection: importar
 
-**New → Collection** → `IBC API`. Pastas:
+**Import** → [postman/collections/ibc-api.postman_collection.json](postman/collections/ibc-api.postman_collection.json). Não recrie os requests à mão.
+
+Pastas que já vêm no arquivo:
 
 1. `00-auth` — login Supabase
 2. `01-smoke` — GET rápidos (JWT e cookie)
 3. `02-next-api` — `/api/*`
 4. `03-postgrest-crud` — `/rest/v1/*`
-5. `04-authz` — mesmo request com USER / ADMIN / TESOUREIRO / SUPER_ADMIN
-6. `05-negativos` — 400, sem token, token expirado
+5. `04-authz` — leitura com o papel do environment atual
+6. `05-negativos` — 400, sem token, token inválido
 
-Na collection, **Authorization** tipo Bearer Token = `{{access_token}}`. Isso cobre PostgREST. Rotas Next **não** usam esse Bearer — veja a seção 5.
+Na collection, **Authorization** tipo Bearer Token = `{{access_token}}`. Isso cobre PostgREST. Rotas Next **não** usam esse Bearer — veja a seção 5 e [avisos.md](postman/collections/avisos.md).
 
-Salve depois em [postman/collections/](postman/collections/) (**Export** Collection v2.1). Sem tokens, cookies nem senha no JSON.
+O JSON não tem senha, token nem cookie. Se exportar de novo, não grave esses valores.
 
 ## 3. Login JWT (obrigatório para PostgREST)
 
@@ -89,10 +93,12 @@ Request `00-auth / Login password grant`:
 Aba **Tests**:
 
 ```javascript
-pm.test('login 200', () => pm.response.to.have.status(200));
+pm.test("login 200", () => pm.response.to.have.status(200));
 const json = pm.response.json();
-pm.test('tem access_token', () => pm.expect(json.access_token).to.be.a('string'));
-pm.environment.set('access_token', json.access_token);
+pm.test("tem access_token", () =>
+  pm.expect(json.access_token).to.be.a("string"),
+);
+pm.environment.set("access_token", json.access_token);
 ```
 
 Send. Em Environment, `access_token` deve preencher. Sem isso, o CRUD PostgREST devolve 401.
@@ -116,8 +122,8 @@ Ordem segura (leitura antes de escrita):
 Tests mínimos:
 
 ```javascript
-pm.test('status 200', () => pm.response.to.have.status(200));
-pm.test('é array', () => pm.expect(pm.response.json()).to.be.an('array'));
+pm.test("status 200", () => pm.response.to.have.status(200));
+pm.test("é array", () => pm.expect(pm.response.json()).to.be.an("array"));
 ```
 
 Escrita: prefixo `API-TEST-` no nome para limpar depois. USER autenticado **consulta** membros/PGM/ministérios e **não** insere (RLS). Tesouraria: só SUPER_ADMIN e TESOUREIRO. Documentos: só SUPER_ADMIN e ADMIN. USER edita só o próprio membro se `membros.user_id` estiver preenchido — após o reset SQL isso vem vazio.
@@ -150,8 +156,8 @@ Para trocar de role nas rotas Next: faça logout no browser, login com a outra c
 
 `POST {{baseUrl}}/api/cadastro` — Body **form-data**:
 
-| Key | Valor |
-|---|---|
+| Key             | Valor               |
+| --------------- | ------------------- |
 | `nome_completo` | `API-TEST-Pendente` |
 
 Esperado: 200 `{ "ok": true }`.
@@ -170,26 +176,24 @@ Com cookie de SUPER_ADMIN / ADMIN / TESOUREIRO:
 
 Convite e reenvio disparam e-mail do Supabase Auth. Use endereços descartáveis de teste, não e-mail real de membro.
 
-### ATA (sem carga)
+### ATA
 
-`POST {{baseUrl}}/api/gerar-ata` body `{ "prompt": "Resuma uma reunião de teste em uma frase." }`.
-
-Hoje aceita **sem login**. Vale um caso de authz (esperado vs atual). Não rode Collection Runner em loop nisso — chama Gemini.
+`POST /api/gerar-ata` não existe mais. A collection não inclui esse request.
 
 ## 6. Authz: o que repetir por role
 
 Troque o environment e rode de novo o login (PostgREST). Para Next, recopie o cookie da conta correspondente. Matriz mínima:
 
-| Request | SUPER_ADMIN | ADMIN | TESOUREIRO | USER |
-|---|---|---|---|---|
-| GET `/api/admin` | 200 | 200 (só USER que criou) | 200 (só USER que criou) | 403 |
-| POST `/api/admin` role USER | 200 | 200 | 200 | 403 |
-| POST `/api/admin` role ADMIN | 200 | 403 | 403 | 403 |
-| GET `/rest/v1/membros` | 200 | 200 | 200 | 200 |
-| POST `/rest/v1/membros` | 201 | 201 | 201 | erro RLS |
-| GET `/rest/v1/reunioes` | 200 | 200 | 200 | vazio/RLS |
-| GET `/rest/v1/lancamentos_financeiros` | 200 | RLS | 200 | RLS |
-| GET `/rest/v1/documentos` | 200 | 200 | RLS | RLS |
+| Request                                | SUPER_ADMIN | ADMIN                   | TESOUREIRO              | USER      |
+| -------------------------------------- | ----------- | ----------------------- | ----------------------- | --------- |
+| GET `/api/admin`                       | 200         | 200 (só USER que criou) | 200 (só USER que criou) | 403       |
+| POST `/api/admin` role USER            | 200         | 200                     | 200                     | 403       |
+| POST `/api/admin` role ADMIN           | 200         | 403                     | 403                     | 403       |
+| GET `/rest/v1/membros`                 | 200         | 200                     | 200                     | 200       |
+| POST `/rest/v1/membros`                | 201         | 201                     | 201                     | erro RLS  |
+| GET `/rest/v1/reunioes`                | 200         | 200                     | 200                     | vazio/RLS |
+| GET `/rest/v1/lancamentos_financeiros` | 200         | RLS                     | 200                     | RLS       |
+| GET `/rest/v1/documentos`              | 200         | 200                     | RLS                     | RLS       |
 
 RLS no PostgREST costuma aparecer como **200 com `[]`** no GET (não 403) e **401/403** no POST/PATCH/DELETE, com `code` tipo `42501` ou mensagem de policy. Anote o status e o body reais no relatório — não force 403 se a API devolver array vazio.
 

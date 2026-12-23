@@ -1,0 +1,1677 @@
+{
+  "info": {
+    "name": "IBC API",
+    "description": "Collection pronta para o environment IBC Homolog. Não contém senha, token nem cookie.\n\nImporte este arquivo. Não recrie os requests à mão.\n\nAntes do primeiro Send:\n\n1. Rotas /api/admin e /api/cadastro/pendentes usam cookie do browser (sb-<ref>-auth-token), não o Bearer {{access_token}}.\n   Sem o cookie, 401 é o resultado certo. Bearer não autentica essas rotas.\n2. POST /api/gerar-ata não existe mais. Não está nesta collection.\n3. POST /api/admin, reenviar convite e aprovar cadastro com e-mail disparam convite real. Esses requests abortam até a variável rodar_convite ser sim.\n4. diretoria@teste.com, tesoureiro@teste.com e usuario@teste.com não estavam no banco consultado. A pasta 04-authz testa o papel do environment atual (SUPER_ADMIN).\n5. GET pastas_documentos responde erro de schema cache se docs/migrations-pastas-documentos.sql não rodou neste Supabase.\n6. POST documentos grava a linha sem arquivo no Storage. O arquivo não abre na tela.\n7. No PostgREST, GET sem permissão costuma ser 200 com [] , não 403.\n\nOrdem do runner: 00-auth primeiro. Escrita usa o prefixo API-TEST- e o DELETE apaga só o id salvo.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "00-auth",
+      "description": "Rode este login antes de qualquer PostgREST. Ele grava access_token e user_id no environment.",
+      "item": [
+        {
+          "name": "Login password grant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/auth/v1/token?grant_type=password",
+            "description": "Login do environment atual. Headers: apikey {{anonKey}}. Body usa {{email}} e {{password}}.\n\nSe responder 400: a conta não existe neste Supabase, ou a senha está errada. Não é falha do request.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('login 200', function () { pm.response.to.have.status(200); });",
+                  "const json = pm.response.json();",
+                  "pm.test('tem access_token', function () { pm.expect(json.access_token).to.be.a('string'); });",
+                  "if (json.access_token) pm.environment.set('access_token', json.access_token);",
+                  "if (json.user && json.user.id) pm.environment.set('user_id', json.user.id);",
+                  "if (pm.response.code === 400) {",
+                  "  console.warn('Login 400: conta inexistente neste supabaseUrl ou senha errada.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01-smoke",
+      "description": "Leitura rápida depois do login. O GET /api/admin não usa o token: sem cookie ele fica em 401 de propósito.",
+      "item": [
+        {
+          "name": "GET membros",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/membros?select=id,nome_completo,status_membresia&limit=5",
+            "description": "Smoke do CRUD da tela. Exige o access_token do 00-auth."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('é array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET pgm",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/pgm?select=id,nome&limit=5",
+            "description": "Smoke. USER autenticado também consulta. Mutação fica na pasta 03."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('é array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET ministerios",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/ministerios?select=id,nome&limit=5",
+            "description": "Smoke. USER autenticado também consulta."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('é array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET api admin (cookie)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin",
+            "description": "Problema conhecido: esta rota lê o cookie sb-<ref>-auth-token do @supabase/ssr. O Bearer {{access_token}} não autentica.\n\nSem cookie, 401 { \"error\": \"Não autenticado\" } é o resultado certo.\nPara ver 200: faça login na homologação no Chrome, copie o cookie sb-<ref>-auth-token (e os pedaços .0 e .1, se existirem) para o domínio de {{baseUrl}} no Postman.\n\nCookie de USER nesta rota: 403 { \"error\": \"Não autorizado\" }.\n\nO teste aceita 401 (sem cookie) e 200 (cookie de SUPER_ADMIN, ADMIN ou TESOUREIRO). Não cobra 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 sem cookie ou 200 com cookie de admin', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 401]);",
+                  "});",
+                  "if (pm.response.code === 401) {",
+                  "  console.warn('Sem cookie. Cole sb-<ref>-auth-token do Chrome para obter 200. Bearer não serve nesta rota.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02-next-api",
+      "description": "Cadastro público funciona sem login. Admin e pendentes precisam do cookie. Convite real fica bloqueado.",
+      "item": [
+        {
+          "name": "POST cadastro nome valido",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/cadastro",
+            "description": "Público. Body form-data, não JSON. Esperado 200 { \"ok\": true }. Grava em cadastros_pendentes. Não envia e-mail.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "nome_completo",
+                  "value": "API-TEST-Pendente",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('cadastro 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('ok true', function () { pm.expect(pm.response.json().ok).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET cadastro pendentes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/cadastro/pendentes",
+            "description": "Problema conhecido: esta rota lê o cookie sb-<ref>-auth-token do @supabase/ssr. O Bearer {{access_token}} não autentica.\n\nSem cookie, 401 { \"error\": \"Não autenticado\" } é o resultado certo.\nPara ver 200: faça login na homologação no Chrome, copie o cookie sb-<ref>-auth-token (e os pedaços .0 e .1, se existirem) para o domínio de {{baseUrl}} no Postman.\n\nCookie de USER nesta rota: 403 { \"error\": \"Não autorizado\" }.\n\nCom cookie de SUPER_ADMIN, ADMIN ou TESOUREIRO: 200 { \"cadastros\": [...] }.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 sem cookie ou 200 com cookie', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 401]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST cadastro pendentes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cadastro/pendentes",
+            "description": "Problema conhecido: esta rota lê o cookie sb-<ref>-auth-token do @supabase/ssr. O Bearer {{access_token}} não autentica.\n\nSem cookie, 401 { \"error\": \"Não autenticado\" } é o resultado certo.\nPara ver 200: faça login na homologação no Chrome, copie o cookie sb-<ref>-auth-token (e os pedaços .0 e .1, se existirem) para o domínio de {{baseUrl}} no Postman.\n\nCookie de USER nesta rota: 403 { \"error\": \"Não autorizado\" }.\n\nBody: { \"id\": \"<uuid>\", \"acao\": \"aprovar\" } ou \"recusar\".\nacao aprovar com e-mail no cadastro dispara convite real. Este exemplo usa recusar e mesmo assim fica fora do runner.\nPreencha pendente_id com um id de GET cadastro pendentes. Recusar apaga o pendente.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{pendente_id}}\",\n  \"acao\": \"recusar\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('rodar_convite') !== 'sim') {",
+                  "  throw new Error('Fora do runner: este request dispara e-mail real do Supabase. Crie rodar_convite=sim no environment só para um Send manual.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('respondeu', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 400, 401, 404]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST api admin criar USER",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin",
+            "description": "Problema conhecido: esta rota lê o cookie sb-<ref>-auth-token do @supabase/ssr. O Bearer {{access_token}} não autentica.\n\nSem cookie, 401 { \"error\": \"Não autenticado\" } é o resultado certo.\nPara ver 200: faça login na homologação no Chrome, copie o cookie sb-<ref>-auth-token (e os pedaços .0 e .1, se existirem) para o domínio de {{baseUrl}} no Postman.\n\nCookie de USER nesta rota: 403 { \"error\": \"Não autorizado\" }.\n\nNão existe POST /api/admin/criar-usuario. Criar usuário é este POST.\nDispara e-mail de convite do Supabase. Use um endereço descartável, nunca e-mail de membro real.\nFora do runner até rodar_convite=sim.\nSUPER_ADMIN, ADMIN e TESOUREIRO criam USER (200). ADMIN ou TESOUREIRO criando ADMIN/TESOUREIRO: 403. USER: 403.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"api-test-descartavel@example.com\",\n  \"nome\": \"API-TEST-Usuario\",\n  \"role\": \"USER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('rodar_convite') !== 'sim') {",
+                  "  throw new Error('Fora do runner: este request dispara e-mail real do Supabase. Crie rodar_convite=sim no environment só para um Send manual.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST api admin vincular",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/vincular",
+            "description": "Problema conhecido: esta rota lê o cookie sb-<ref>-auth-token do @supabase/ssr. O Bearer {{access_token}} não autentica.\n\nSem cookie, 401 { \"error\": \"Não autenticado\" } é o resultado certo.\nPara ver 200: faça login na homologação no Chrome, copie o cookie sb-<ref>-auth-token (e os pedaços .0 e .1, se existirem) para o domínio de {{baseUrl}} no Postman.\n\nCookie de USER nesta rota: 403 { \"error\": \"Não autorizado\" }.\n\nLiga conta e ficha. Preencha usuario_id e membro_id. Fora do runner até rodar_convite=sim, porque altera dado real.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuario_id\": \"{{usuario_id}}\",\n  \"membro_id\": \"{{membro_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('rodar_convite') !== 'sim') {",
+                  "  throw new Error('Fora do runner: este request dispara e-mail real do Supabase. Crie rodar_convite=sim no environment só para um Send manual.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST api admin reenviar convite",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/usuarios/reenviar",
+            "description": "Problema conhecido: esta rota lê o cookie sb-<ref>-auth-token do @supabase/ssr. O Bearer {{access_token}} não autentica.\n\nSem cookie, 401 { \"error\": \"Não autenticado\" } é o resultado certo.\nPara ver 200: faça login na homologação no Chrome, copie o cookie sb-<ref>-auth-token (e os pedaços .0 e .1, se existirem) para o domínio de {{baseUrl}} no Postman.\n\nCookie de USER nesta rota: 403 { \"error\": \"Não autorizado\" }.\n\nReenvia e-mail real. Fora do runner até rodar_convite=sim.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuario_id\": \"{{usuario_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('rodar_convite') !== 'sim') {",
+                  "  throw new Error('Fora do runner: este request dispara e-mail real do Supabase. Crie rodar_convite=sim no environment só para um Send manual.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03-postgrest-crud",
+      "description": "Rode em ordem. DELETE só apaga o id gravado pelo POST (prefixo API-TEST-). Exige login em 00-auth.",
+      "item": [
+        {
+          "name": "POST membro",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/membros",
+            "description": "Body mínimo da tela: nome_completo. Se vier 400, o texto cita a coluna obrigatória que falta neste banco. Guarda membro_id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome_completo\": \"API-TEST-Membro\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('criou (201 ou 200)', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "const corpo = pm.response.json();",
+                  "const linha = Array.isArray(corpo) ? corpo[0] : corpo;",
+                  "pm.test('tem id', function () { pm.expect(linha && linha.id).to.be.a('string'); });",
+                  "if (linha && linha.id) pm.environment.set('membro_id', linha.id);",
+                  "if (pm.response.code >= 400) {",
+                  "  console.warn('Se o 400 citar uma coluna, esse campo é obrigatório neste banco. Ajuste o body e rode de novo.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH membro",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/membros?id=eq.{{membro_id}}",
+            "description": "Atualiza só o membro criado acima. USER só altera a própria ficha se membros.user_id estiver preenchido. Depois do reset SQL esse vínculo vem vazio.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome_completo\": \"API-TEST-Membro-editado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.environment.get('membro_id');",
+                  "if (!id) {",
+                  "  throw new Error('Rode o POST deste recurso antes. membro_id está vazio.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('atualizou', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE membro",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/membros?id=eq.{{membro_id}}",
+            "description": "Apaga somente API-TEST-Membro. Não rode sem o POST anterior."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.environment.get('membro_id');",
+                  "if (!id) {",
+                  "  throw new Error('Rode o POST deste recurso antes. membro_id está vazio.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('apagou só o registro API-TEST', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                  "});",
+                  "pm.environment.unset('membro_id');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST pgm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/pgm",
+            "description": "A tela grava nome. bairro, dia_semana, horario e lider_id são opcionais.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"API-TEST-PGM\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('criou (201 ou 200)', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "const corpo = pm.response.json();",
+                  "const linha = Array.isArray(corpo) ? corpo[0] : corpo;",
+                  "pm.test('tem id', function () { pm.expect(linha && linha.id).to.be.a('string'); });",
+                  "if (linha && linha.id) pm.environment.set('pgm_id', linha.id);",
+                  "if (pm.response.code >= 400) {",
+                  "  console.warn('Se o 400 citar uma coluna, esse campo é obrigatório neste banco. Ajuste o body e rode de novo.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH pgm",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/pgm?id=eq.{{pgm_id}}",
+            "description": "Atualiza só o PGM API-TEST.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"API-TEST-PGM-editado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.environment.get('pgm_id');",
+                  "if (!id) {",
+                  "  throw new Error('Rode o POST deste recurso antes. pgm_id está vazio.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('atualizou', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE pgm",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/pgm?id=eq.{{pgm_id}}",
+            "description": "Apaga somente o PGM criado acima."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.environment.get('pgm_id');",
+                  "if (!id) {",
+                  "  throw new Error('Rode o POST deste recurso antes. pgm_id está vazio.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('apagou só o registro API-TEST', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                  "});",
+                  "pm.environment.unset('pgm_id');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST ministerio",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/ministerios",
+            "description": "A tela grava nome e descricao opcional.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"API-TEST-Ministerio\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('criou (201 ou 200)', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "const corpo = pm.response.json();",
+                  "const linha = Array.isArray(corpo) ? corpo[0] : corpo;",
+                  "pm.test('tem id', function () { pm.expect(linha && linha.id).to.be.a('string'); });",
+                  "if (linha && linha.id) pm.environment.set('ministerio_id', linha.id);",
+                  "if (pm.response.code >= 400) {",
+                  "  console.warn('Se o 400 citar uma coluna, esse campo é obrigatório neste banco. Ajuste o body e rode de novo.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH ministerio",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/ministerios?id=eq.{{ministerio_id}}",
+            "description": "Atualiza só o ministério API-TEST.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"API-TEST-Ministerio-editado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.environment.get('ministerio_id');",
+                  "if (!id) {",
+                  "  throw new Error('Rode o POST deste recurso antes. ministerio_id está vazio.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('atualizou', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE ministerio",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/ministerios?id=eq.{{ministerio_id}}",
+            "description": "Apaga somente o ministério criado acima."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.environment.get('ministerio_id');",
+                  "if (!id) {",
+                  "  throw new Error('Rode o POST deste recurso antes. ministerio_id está vazio.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('apagou só o registro API-TEST', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                  "});",
+                  "pm.environment.unset('ministerio_id');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET reunioes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/reunioes?select=id,titulo,tipo,data_reuniao&limit=5",
+            "description": "USER não lê reuniões: o GET pode voltar 200 com []. Isso não é 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('é array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST reuniao",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/reunioes",
+            "description": "Obrigatórios na tela: titulo, tipo e data_reuniao. tipo de exemplo: Diretoria. created_by usa {{user_id}} do login. Se 400, o body nomeia a coluna que falta.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titulo\": \"API-TEST-Reuniao\",\n  \"tipo\": \"Diretoria\",\n  \"data_reuniao\": \"2026-12-09\",\n  \"created_by\": \"{{user_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('criou (201 ou 200)', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "const corpo = pm.response.json();",
+                  "const linha = Array.isArray(corpo) ? corpo[0] : corpo;",
+                  "pm.test('tem id', function () { pm.expect(linha && linha.id).to.be.a('string'); });",
+                  "if (linha && linha.id) pm.environment.set('reuniao_id', linha.id);",
+                  "if (pm.response.code >= 400) {",
+                  "  console.warn('Se o 400 citar uma coluna, esse campo é obrigatório neste banco. Ajuste o body e rode de novo.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE reuniao",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/reunioes?id=eq.{{reuniao_id}}",
+            "description": "Apaga somente a reunião API-TEST."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.environment.get('reuniao_id');",
+                  "if (!id) {",
+                  "  throw new Error('Rode o POST deste recurso antes. reuniao_id está vazio.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('apagou só o registro API-TEST', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                  "});",
+                  "pm.environment.unset('reuniao_id');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET lancamentos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/lancamentos_financeiros?select=id,descricao,valor,tipo,categoria&limit=5",
+            "description": "SUPER_ADMIN e TESOUREIRO enxergam. ADMIN e USER: em geral 200 com [] ou erro de RLS no POST, não 403 no GET."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('é array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST lancamento",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/lancamentos_financeiros",
+            "description": "Obrigatórios: descricao, data, valor, tipo (entrada ou saida), categoria (dizimos, ofertas, missoes, outros, gastos_fixos, gastos_variaveis, outros_gastos, ofertas_saida) e criado_por. conta_no_total false para não entrar no total da tesouraria. Sem comprovante: esta suíte não envia arquivo. Se 400, o body nomeia a coluna.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"descricao\": \"API-TEST-Lancamento\",\n  \"data\": \"2026-12-09\",\n  \"valor\": 1,\n  \"tipo\": \"entrada\",\n  \"categoria\": \"dizimos\",\n  \"conta_no_total\": false,\n  \"criado_por\": \"{{user_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('criou (201 ou 200)', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "const corpo = pm.response.json();",
+                  "const linha = Array.isArray(corpo) ? corpo[0] : corpo;",
+                  "pm.test('tem id', function () { pm.expect(linha && linha.id).to.be.a('string'); });",
+                  "if (linha && linha.id) pm.environment.set('lancamento_id', linha.id);",
+                  "if (pm.response.code >= 400) {",
+                  "  console.warn('Se o 400 citar uma coluna, esse campo é obrigatório neste banco. Ajuste o body e rode de novo.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE lancamento",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/lancamentos_financeiros?id=eq.{{lancamento_id}}",
+            "description": "Apaga somente o lançamento API-TEST."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.environment.get('lancamento_id');",
+                  "if (!id) {",
+                  "  throw new Error('Rode o POST deste recurso antes. lancamento_id está vazio.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('apagou só o registro API-TEST', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                  "});",
+                  "pm.environment.unset('lancamento_id');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET documentos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/documentos?select=id,titulo,tipo,pasta_id&limit=5",
+            "description": "SUPER_ADMIN e ADMIN. TESOUREIRO e USER: 200 [] ou RLS. Não envia o arquivo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('é array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST documento",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/documentos",
+            "description": "tipo aceito: ata, estatuto, oficio ou outro. storage_path é obrigatório, mas este request não sobe arquivo no bucket documentos-ibc. A linha existe e o abrir na tela falha. Apague no DELETE seguinte.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titulo\": \"API-TEST-Documento\",\n  \"tipo\": \"outro\",\n  \"storage_path\": \"api-test/sem-arquivo.txt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('criou (201 ou 200)', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "const corpo = pm.response.json();",
+                  "const linha = Array.isArray(corpo) ? corpo[0] : corpo;",
+                  "pm.test('tem id', function () { pm.expect(linha && linha.id).to.be.a('string'); });",
+                  "if (linha && linha.id) pm.environment.set('documento_id', linha.id);",
+                  "if (pm.response.code >= 400) {",
+                  "  console.warn('Se o 400 citar uma coluna, esse campo é obrigatório neste banco. Ajuste o body e rode de novo.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE documento",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/documentos?id=eq.{{documento_id}}",
+            "description": "Apaga a linha API-TEST. Não havia arquivo no Storage."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.environment.get('documento_id');",
+                  "if (!id) {",
+                  "  throw new Error('Rode o POST deste recurso antes. documento_id está vazio.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('apagou só o registro API-TEST', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                  "});",
+                  "pm.environment.unset('documento_id');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET pastas documentos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/pastas_documentos?select=id,nome,pasta_pai_id&limit=5",
+            "description": "Pode falhar com \"Could not find the table public.pastas_documentos in the schema cache\" se docs/migrations-pastas-documentos.sql não rodou neste Supabase. O teste aceita 200 ou 404 e avisa no console. Não é erro do Postman."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const codigo = pm.response.code;",
+                  "pm.test('200 ou tabela ainda não migrada', function () {",
+                  "  pm.expect(codigo).to.be.oneOf([200, 404]);",
+                  "});",
+                  "if (codigo === 200) {",
+                  "  pm.test('é array', function () { pm.expect(pm.response.json()).to.be.an('array'); });",
+                  "} else {",
+                  "  console.warn('pastas_documentos ausente neste Supabase. Rode docs/migrations-pastas-documentos.sql e repita o GET.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04-authz",
+      "description": "Testes automáticos valem para o SUPER_ADMIN do environment atual. Não trocam de conta sozinhos.\n\nAs contas diretoria@teste.com, tesoureiro@teste.com e usuario@teste.com não estavam no banco consultado. Criar essas contas e um environment por papel antes de esperar 403.\n\nMatriz, com o environment trocado e o login refeito:\n- GET /api/admin: SUPER_ADMIN 200; ADMIN e TESOUREIRO 200 só dos USER que criaram; USER 403. Sem cookie: 401.\n- POST /api/admin role USER: SUPER_ADMIN, ADMIN e TESOUREIRO 200; USER 403.\n- POST /api/admin role ADMIN: só SUPER_ADMIN 200; os outros 403.\n- GET /rest/v1/membros: os quatro papéis 200.\n- POST /rest/v1/membros: SUPER_ADMIN, ADMIN e TESOUREIRO 201; USER erro de RLS.\n- GET /rest/v1/reunioes: USER pode vir 200 com [].\n- GET /rest/v1/lancamentos_financeiros: SUPER_ADMIN e TESOUREIRO 200; ADMIN e USER em geral [].\n- GET /rest/v1/documentos: SUPER_ADMIN e ADMIN 200; TESOUREIRO e USER em geral [].\nGET sem permissão no PostgREST costuma ser 200 [], não 403.",
+      "item": [
+        {
+          "name": "GET membros como environment atual",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/membros?select=id&limit=1",
+            "description": "SUPER_ADMIN: 200. Os outros papéis autenticados também leem. Não cria registro."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('é array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET reunioes como environment atual",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/reunioes?select=id&limit=1",
+            "description": "SUPER_ADMIN: 200. USER pode receber 200 e []. O teste não cobra lista cheia."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('é array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET lancamentos como environment atual",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/lancamentos_financeiros?select=id&limit=1",
+            "description": "SUPER_ADMIN e TESOUREIRO: 200. ADMIN e USER: 200 com [] é o comportamento comum, não 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('é array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET documentos como environment atual",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/documentos?select=id&limit=1",
+            "description": "SUPER_ADMIN e ADMIN: 200. TESOUREIRO e USER: 200 com [] é o comportamento comum."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('é array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET api admin como environment atual",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin",
+            "description": "Problema conhecido: esta rota lê o cookie sb-<ref>-auth-token do @supabase/ssr. O Bearer {{access_token}} não autentica.\n\nSem cookie, 401 { \"error\": \"Não autenticado\" } é o resultado certo.\nPara ver 200: faça login na homologação no Chrome, copie o cookie sb-<ref>-auth-token (e os pedaços .0 e .1, se existirem) para o domínio de {{baseUrl}} no Postman.\n\nCookie de USER nesta rota: 403 { \"error\": \"Não autorizado\" }.\n\nCom cookie de SUPER_ADMIN: 200. Este teste não exige 200, porque o cookie não vem do access_token.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 sem cookie ou 200 com cookie', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 401, 403]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05-negativos",
+      "description": "Casos que devem falhar de propósito. Não usam o access_token, salvo o de token inválido.",
+      "item": [
+        {
+          "name": "GET membros sem token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/membros?select=id&limit=1",
+            "description": "Anon key sem Bearer. Política é de usuário autenticado. O status real pode ser 401 ou 200 com []. Anote o body. Não force 403.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 ou 200 vazio', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 401]);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('array', function () { pm.expect(pm.response.json()).to.be.an('array'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET membros token invalido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/membros?select=id&limit=1",
+            "description": "Bearer trocado de propósito. Esperado 401. Não usa {{access_token}}.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "token-invalido",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('token invalido 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login senha incorreta",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/auth/v1/token?grant_type=password",
+            "description": "Senha fixa errada. Esperado 400. Não grava access_token. Se o e-mail também não existir neste Supabase, o status continua 400.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"senha-incorreta\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('senha incorreta 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('não gravou token', function () {",
+                  "  pm.expect(pm.response.json().access_token).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST cadastro nome curto",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/cadastro",
+            "description": "Nome com menos de 3 caracteres. Esperado 400 { \"error\": \"Informe o nome completo.\" }. Não grava.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "nome_completo",
+                  "value": "AB",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('nome curto 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST cadastro honeypot",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/cadastro",
+            "description": "Campo website preenchido. Esperado 200 { \"ok\": true } e nada gravado. O handler ignora o pedido.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "nome_completo",
+                  "value": "API-TEST-Bot",
+                  "type": "text"
+                },
+                {
+                  "key": "website",
+                  "value": "http://spam.example",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('honeypot 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('ok true', function () { pm.expect(pm.response.json().ok).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET api admin sem cookie",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin",
+            "description": "Problema conhecido: esta rota lê o cookie sb-<ref>-auth-token do @supabase/ssr. O Bearer {{access_token}} não autentica.\n\nSem cookie, 401 { \"error\": \"Não autenticado\" } é o resultado certo.\nPara ver 200: faça login na homologação no Chrome, copie o cookie sb-<ref>-auth-token (e os pedaços .0 e .1, se existirem) para o domínio de {{baseUrl}} no Postman.\n\nCookie de USER nesta rota: 403 { \"error\": \"Não autorizado\" }.\n\nEste caso cobra 401. Se você já colou o cookie no Postman, apague-o antes; senão o status vira 200 e o negativo deixa de valer.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('sem cookie 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('mensagem de não autenticado', function () {",
+                  "  pm.expect(pm.response.json().error).to.eql('Não autenticado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
