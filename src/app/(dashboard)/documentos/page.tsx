@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import AcessoGuard from '@/components/AcessoGuard'
 import { usePermissao } from '@/lib/hooks/usePermissao'
@@ -13,6 +13,7 @@ import {
   type PastaDocumento,
   type TipoDocumento,
 } from '@/lib/documentos'
+import { extrairTextoDocumento, normalizarBusca } from '@/lib/texto-documento'
 import {
   ArrowLeft,
   Download,
@@ -45,6 +46,9 @@ function mensagemAmigavel(texto: string) {
   if (/pastas_documentos|pasta_id|pasta_pai_id/.test(texto)) {
     return 'Para usar as pastas, execute o script docs/migrations-pastas-documentos.sql no SQL Editor do Supabase e atualize a página.'
   }
+  if (/conteudo_texto/.test(texto)) {
+    return 'Para buscar palavras de dentro do arquivo, execute o script docs/migrations-documentos-busca.sql no SQL Editor do Supabase e atualize a página.'
+  }
   return texto
 }
 
@@ -70,27 +74,43 @@ function DocumentosConteudo() {
   const [renomeando, setRenomeando] = useState(false)
   const [nomeRenomear, setNomeRenomear] = useState('')
   const [busca, setBusca] = useState('')
+  const [buscaConteudo, setBuscaConteudo] = useState(true)
+  const [indexando, setIndexando] = useState(false)
+  const [lendoTexto, setLendoTexto] = useState(false)
+  const indexandoRef = useRef(false)
   const [form, setForm] = useState({
     titulo: '',
     tipo: 'ata' as TipoDocumento,
     arquivo: null as File | null,
   })
 
-  const termo = busca.trim().toLowerCase()
+  const termo = normalizarBusca(busca.trim())
   const pastaAberta = pastas.find((pasta) => pasta.id === pastaAtual) ?? null
   const pesquisando = termo.length > 0
   const listaFiltrada = pesquisando
-    ? lista.filter((doc) => doc.titulo.toLowerCase().includes(termo))
+    ? lista.filter((doc) => (
+      normalizarBusca(doc.titulo).includes(termo)
+      || normalizarBusca(doc.conteudo_texto ?? '').includes(termo)
+    ))
     : lista.filter((doc) => (doc.pasta_id ?? null) === (pastaAberta?.id ?? null))
 
   async function carregar() {
     const [docs, pastasRes] = await Promise.all([
-      supabase.from('documentos').select('*').order('created_at', { ascending: false }),
+      supabase.from('documentos').select('id, titulo, tipo, storage_path, pasta_id, conteudo_texto, criado_por, created_at').order('created_at', { ascending: false }),
       supabase.from('pastas_documentos').select('*').order('nome', { ascending: true }),
     ])
-    const mensagem = docs.error?.message ?? pastasRes.error?.message ?? ''
+    let documentos = (docs.data ?? []) as Documento[]
+    let mensagem = docs.error?.message ?? pastasRes.error?.message ?? ''
+    if (docs.error && /conteudo_texto/.test(docs.error.message)) {
+      const legado = await supabase.from('documentos').select('id, titulo, tipo, storage_path, pasta_id, criado_por, created_at').order('created_at', { ascending: false })
+      documentos = (legado.data ?? []) as Documento[]
+      mensagem = legado.error?.message ?? pastasRes.error?.message ?? docs.error.message
+      setBuscaConteudo(false)
+    } else if (!docs.error) {
+      setBuscaConteudo(true)
+    }
     setErro(mensagemAmigavel(mensagem))
-    setLista((docs.data ?? []) as Documento[])
+    setLista(documentos)
     setPastas((pastasRes.data ?? []) as PastaDocumento[])
     setCarregando(false)
   }
@@ -100,6 +120,37 @@ function DocumentosConteudo() {
     void carregar()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (carregando || !buscaConteudo || salvando || indexandoRef.current) return
+    const pendente = lista.find((doc) => doc.conteudo_texto == null)
+    if (!pendente) {
+      setIndexando(false)
+      return
+    }
+    indexandoRef.current = true
+    setIndexando(true)
+    void (async () => {
+      let texto = ''
+      try {
+        const { data, error } = await supabase.storage.from(BUCKET_DOCUMENTOS).download(pendente.storage_path)
+        if (error || !data) throw error ?? new Error('arquivo')
+        texto = await extrairTextoDocumento(data, pendente.storage_path)
+      } catch {
+        texto = ''
+      }
+      const { error } = await supabase.from('documentos').update({ conteudo_texto: texto }).eq('id', pendente.id)
+      if (!error) {
+        setLista((atual) => atual.map((doc) => doc.id === pendente.id ? { ...doc, conteudo_texto: texto } : doc))
+      } else {
+        setBuscaConteudo(false)
+        setErro(mensagemAmigavel(error.message))
+      }
+      indexandoRef.current = false
+      setIndexando(false)
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carregando, buscaConteudo, salvando, lista])
 
   function caminho(id: string | null) {
     const trilha: PastaDocumento[] = []
@@ -172,17 +223,28 @@ function DocumentosConteudo() {
       return
     }
     const pastaId = pastaAberta?.id ?? null
+    let conteudoTexto: string | null = null
+    if (buscaConteudo) {
+      setLendoTexto(true)
+      try {
+        conteudoTexto = await extrairTextoDocumento(form.arquivo, form.arquivo.name)
+      } catch {
+        conteudoTexto = null
+      }
+      setLendoTexto(false)
+    }
     const { error } = await supabase.from('documentos').insert({
       titulo: form.titulo.trim(),
       tipo: form.tipo,
       storage_path: path,
       criado_por: userId,
       ...(pastaId ? { pasta_id: pastaId } : {}),
+      ...(buscaConteudo && conteudoTexto != null ? { conteudo_texto: conteudoTexto } : {}),
     })
     setSalvando(false)
     if (error) {
       await supabase.storage.from(BUCKET_DOCUMENTOS).remove([path])
-      setErro(error.message)
+      setErro(mensagemAmigavel(error.message))
       return
     }
     setForm({ titulo: '', tipo: 'ata', arquivo: null })
@@ -418,6 +480,10 @@ function DocumentosConteudo() {
         </div>
       </div>
 
+      {indexando && (
+        <p data-cy="msgIndexandoDocumentos" className="text-sm text-gray-500">Lendo o texto dos arquivos antigos para a busca...</p>
+      )}
+
       {erro && (
         <div data-cy="msgErroDocumentos" className="bg-red-50 border border-red-200 text-red-600 text-sm rounded-lg px-4 py-2.5">
           {erro}
@@ -510,7 +576,7 @@ function DocumentosConteudo() {
               className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-medium rounded-lg"
             >
               {salvando && <Loader2 size={14} className="animate-spin" />}
-              {salvando ? 'Enviando...' : 'Salvar'}
+              {lendoTexto ? 'Lendo o texto...' : salvando ? 'Enviando...' : 'Salvar'}
             </button>
             <button
               onClick={() => { setMostrarForm(false); setForm({ titulo: '', tipo: 'ata', arquivo: null }) }}
@@ -527,7 +593,7 @@ function DocumentosConteudo() {
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
         <input
           type="search"
-          placeholder="Buscar por nome do arquivo..."
+          placeholder="Buscar por nome ou palavra do arquivo..."
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           data-cy="inputBuscaDocumento"
@@ -687,7 +753,7 @@ function DocumentosConteudo() {
           <div data-cy="vazioBuscaDocumentos" className="flex flex-col items-center justify-center py-16 text-gray-400">
             <Search size={40} className="mb-3 opacity-30" />
             <p className="font-medium">Nenhum documento encontrado</p>
-            <p className="text-sm mt-1">Tente outro nome de arquivo</p>
+            <p className="text-sm mt-1">Tente outro nome ou outra palavra</p>
           </div>
         ) : localVazio || semArquivosSoltos ? (
           <div data-cy="vazioPastaDocumentos" className="flex flex-col items-center justify-center py-16 text-gray-400">

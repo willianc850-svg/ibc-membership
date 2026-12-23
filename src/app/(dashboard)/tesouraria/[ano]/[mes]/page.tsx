@@ -8,9 +8,10 @@ import { usePermissao } from '@/lib/hooks/usePermissao'
 import TesourariaGuard from '@/components/TesourariaGuard'
 import ModalConfirmacao from '@/components/ModalConfirmacao'
 import {
-  BLOCOS_GASTO, BLOCOS_RECEITA, BUCKET_COMPROVANTES, MESES, TAGS_GASTO,
-  entraNaConta, formatarDataISO, formatarMoeda, percentual, soma, tipoDaCategoria,
-  type CategoriaLancamento, type Lancamento,
+  ACCEPT_COMPROVANTE, BLOCOS_GASTO, BLOCOS_RECEITA, BUCKET_COMPROVANTES, MESES, TAGS_GASTO,
+  comprovantesDoLancamento, entraNaConta, erroDoComprovante, formatarDataISO, formatarMoeda,
+  percentual, soma, tipoDaCategoria,
+  type CategoriaLancamento, type ComprovanteLancamento, type Lancamento,
 } from '@/lib/tesouraria'
 import { Loader2, Paperclip, Pencil, Plus, Trash2 } from 'lucide-react'
 
@@ -24,8 +25,8 @@ type FormLancamento = {
   valor: string
   comentario: string
   tag: string
-  arquivo: File | null
-  comprovante_path: string | null
+  arquivos: File[]
+  comprovantes: ComprovanteLancamento[]
   conta_no_total: boolean
 }
 
@@ -47,8 +48,8 @@ const formVazio = (dataPadrao: string): FormLancamento => ({
   valor: '',
   comentario: '',
   tag: '',
-  arquivo: null,
-  comprovante_path: null,
+  arquivos: [],
+  comprovantes: [],
   conta_no_total: true,
 })
 
@@ -91,13 +92,28 @@ function FichaMes() {
     setErro('')
     const inicio = `${ano}-${String(mes).padStart(2, '0')}-01`
     const fim = `${ano}-${String(mes).padStart(2, '0')}-${String(new Date(ano, mes, 0).getDate()).padStart(2, '0')}`
-    const { data, error } = await supabase
+    const consulta = () => supabase
       .from('lancamentos_financeiros')
-      .select('*')
+      .select('*, lancamento_comprovantes(id, path, nome)')
       .gte('data', inicio)
       .lte('data', fim)
       .order('data')
       .order('created_at')
+    let { data, error } = await consulta()
+    if (error && /lancamento_comprovantes/i.test(error.message)) {
+      const legado = await supabase
+        .from('lancamentos_financeiros')
+        .select('*')
+        .gte('data', inicio)
+        .lte('data', fim)
+        .order('data')
+        .order('created_at')
+      data = legado.data
+      error = legado.error
+      if (!error) {
+        setErro('Para anexar vários comprovantes, rode docs/migrations-tesouraria-comprovantes.sql no Supabase.')
+      }
+    }
     if (error) setErro(error.message)
     setLista((data ?? []) as Lancamento[])
     setCarregando(false)
@@ -118,8 +134,8 @@ function FichaMes() {
       valor: String(item.valor),
       comentario: item.comentario ?? '',
       tag: item.tag ?? '',
-      arquivo: null,
-      comprovante_path: item.comprovante_path,
+      arquivos: [],
+      comprovantes: comprovantesDoLancamento(item),
       conta_no_total: entraNaConta(item),
     })
   }
@@ -137,32 +153,33 @@ function FichaMes() {
     setErro('')
 
     try {
-      let comprovante_path = form.comprovante_path
-      if (form.arquivo) {
-        const tiposOk = ['application/pdf', 'image/jpeg', 'image/png']
-        if (!tiposOk.includes(form.arquivo.type) && !/\.(pdf|jpe?g|png)$/i.test(form.arquivo.name)) {
-          setErro('O comprovante deve ser PDF, JPG ou PNG.')
+      for (const arquivo of form.arquivos) {
+        const problema = erroDoComprovante(arquivo)
+        if (problema) {
+          setErro(problema)
           return
         }
-        if (form.arquivo.size > 10 * 1024 * 1024) {
-          setErro('O comprovante deve ter no máximo 10MB.')
-          return
-        }
-        const ext = form.arquivo.name.split('.').pop() || 'bin'
+      }
+
+      const enviados: { path: string; nome: string }[] = []
+      for (const arquivo of form.arquivos) {
+        const ext = arquivo.name.split('.').pop() || 'bin'
         const path = `${userId}/${crypto.randomUUID()}.${ext}`
         const { error: upError } = await supabase.storage
           .from(BUCKET_COMPROVANTES)
-          .upload(path, form.arquivo, { upsert: true })
+          .upload(path, arquivo, { upsert: false, contentType: arquivo.type || undefined })
         if (upError) {
+          if (enviados.length) {
+            await supabase.storage.from(BUCKET_COMPROVANTES).remove(enviados.map((item) => item.path))
+          }
           setErro(upError.message)
           return
         }
-        if (form.comprovante_path) {
-          await supabase.storage.from(BUCKET_COMPROVANTES).remove([form.comprovante_path])
-        }
-        comprovante_path = path
+        enviados.push({ path, nome: arquivo.name })
       }
 
+      const mantidos = form.comprovantes
+      const comprovante_path = mantidos[0]?.path ?? enviados[0]?.path ?? null
       const payload = {
         descricao: form.descricao.trim(),
         data: dataIso,
@@ -175,11 +192,72 @@ function FichaMes() {
         categoria: formCategoria,
         criado_por: userId,
       }
-      const query = form.id
-        ? supabase.from('lancamentos_financeiros').update(payload).eq('id', form.id)
-        : supabase.from('lancamentos_financeiros').insert(payload)
-      const { error } = await query
-      if (error) { setErro(error.message); return }
+
+      let lancamentoId = form.id
+      if (form.id) {
+        const { error } = await supabase.from('lancamentos_financeiros').update(payload).eq('id', form.id)
+        if (error) {
+          if (enviados.length) {
+            await supabase.storage.from(BUCKET_COMPROVANTES).remove(enviados.map((item) => item.path))
+          }
+          setErro(error.message)
+          return
+        }
+      } else {
+        const { data, error } = await supabase.from('lancamentos_financeiros').insert(payload).select('id').single()
+        if (error || !data?.id) {
+          if (enviados.length) {
+            await supabase.storage.from(BUCKET_COMPROVANTES).remove(enviados.map((item) => item.path))
+          }
+          setErro(error?.message ?? 'Não foi possível salvar o lançamento.')
+          return
+        }
+        lancamentoId = data.id
+      }
+
+      const originais = form.id
+        ? comprovantesDoLancamento(lista.find((item) => item.id === form.id) ?? { comprovante_path: null } as Lancamento)
+        : []
+      const pathsMantidos = new Set(mantidos.map((item) => item.path))
+      const removidos = originais.filter((item) => !pathsMantidos.has(item.path))
+
+      const precisaTabela = enviados.length > 0 || removidos.length > 0 || mantidos.some((item) => !item.id)
+      if (precisaTabela && lancamentoId) {
+        const pathsRemovidosDaLista = removidos.map((item) => item.path)
+        if (pathsRemovidosDaLista.length) {
+          const { error } = await supabase
+            .from('lancamento_comprovantes')
+            .delete()
+            .eq('lancamento_id', lancamentoId)
+            .in('path', pathsRemovidosDaLista)
+          if (error) {
+            setErro('O lançamento foi salvo, mas a lista de comprovantes não atualizou. Rode docs/migrations-tesouraria-comprovantes.sql no Supabase.')
+            return
+          }
+        }
+        const novos = [
+          ...mantidos.filter((item) => !item.id).map((item) => ({ lancamento_id: lancamentoId, path: item.path, nome: item.nome })),
+          ...enviados.map((item) => ({ lancamento_id: lancamentoId, path: item.path, nome: item.nome })),
+        ]
+        if (novos.length) {
+          const { error } = await supabase.from('lancamento_comprovantes').insert(novos)
+          if (error) {
+            await supabase.storage.from(BUCKET_COMPROVANTES).remove(enviados.map((item) => item.path))
+            await supabase
+              .from('lancamentos_financeiros')
+              .update({ comprovante_path: mantidos[0]?.path ?? null })
+              .eq('id', lancamentoId)
+            setErro('Não foi possível gravar os comprovantes. Rode docs/migrations-tesouraria-comprovantes.sql no Supabase.')
+            return
+          }
+        }
+      }
+
+      const pathsRemovidos = removidos.map((item) => item.path)
+      if (pathsRemovidos.length) {
+        await supabase.storage.from(BUCKET_COMPROVANTES).remove(pathsRemovidos)
+      }
+
       setFormCategoria(null)
       carregar(true)
     } catch (err) {
@@ -204,8 +282,9 @@ function FichaMes() {
 
   async function confirmarExclusao() {
     if (!excluindo) return
-    if (excluindo.comprovante_path) {
-      await supabase.storage.from(BUCKET_COMPROVANTES).remove([excluindo.comprovante_path])
+    const paths = comprovantesDoLancamento(excluindo).map((item) => item.path)
+    if (paths.length) {
+      await supabase.storage.from(BUCKET_COMPROVANTES).remove(paths)
     }
     const { error } = await supabase.from('lancamentos_financeiros').delete().eq('id', excluindo.id)
     setExcluindo(null)
@@ -399,17 +478,61 @@ function FormularioLancamento({
             <option value="" data-cy="optTagSelecione">Tag (opcional)</option>
             {TAGS_GASTO.map((tag) => <option key={tag} value={tag} data-cy={`optTag-${tag}`}>{tag}</option>)}
           </select>
-          <div>
-            <label className="block text-xs text-gray-500 mb-1">Comprovante (PDF, JPG ou PNG)</label>
+          <div className="sm:col-span-2">
+            <label className="block text-xs text-gray-500 mb-1">Comprovantes (PDF, JPG, PNG ou WEBP)</label>
             <input
               type="file"
-              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+              multiple
+              accept={ACCEPT_COMPROVANTE}
               className="block w-full text-sm text-gray-600"
               data-cy="fileComprovanteLancamento"
-              onChange={(e) => onChange({ ...form, arquivo: e.target.files?.[0] ?? null })}
+              onChange={(e) => {
+                const escolhidos = Array.from(e.target.files ?? [])
+                e.target.value = ''
+                if (!escolhidos.length) return
+                const juntos = [...form.arquivos]
+                for (const arquivo of escolhidos) {
+                  const repetido = juntos.some((atual) => atual.name === arquivo.name && atual.size === arquivo.size)
+                  if (!repetido) juntos.push(arquivo)
+                }
+                onChange({ ...form, arquivos: juntos })
+              }}
             />
-            {form.comprovante_path && !form.arquivo && (
-              <p data-cy="msgComprovanteAnexado" className="text-xs text-gray-400 mt-1">Já existe um comprovante anexado.</p>
+            {(form.comprovantes.length > 0 || form.arquivos.length > 0) && (
+              <ul data-cy="listaComprovantesLancamento" className="mt-2 space-y-1">
+                {form.comprovantes.map((item) => (
+                  <li key={item.path} className="flex items-center justify-between gap-2 text-xs text-gray-600">
+                    <span className="truncate">{item.nome}</span>
+                    <button
+                      type="button"
+                      data-cy="btnRemoverComprovante"
+                      className="text-red-600 hover:text-red-700"
+                      onClick={() => onChange({
+                        ...form,
+                        comprovantes: form.comprovantes.filter((atual) => atual.path !== item.path),
+                      })}
+                    >
+                      Remover
+                    </button>
+                  </li>
+                ))}
+                {form.arquivos.map((arquivo) => (
+                  <li key={`${arquivo.name}-${arquivo.size}`} className="flex items-center justify-between gap-2 text-xs text-gray-600">
+                    <span className="truncate">{arquivo.name}</span>
+                    <button
+                      type="button"
+                      data-cy="btnRemoverComprovanteNovo"
+                      className="text-red-600 hover:text-red-700"
+                      onClick={() => onChange({
+                        ...form,
+                        arquivos: form.arquivos.filter((atual) => !(atual.name === arquivo.name && atual.size === arquivo.size)),
+                      })}
+                    >
+                      Remover
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         </>
@@ -494,7 +617,7 @@ function Bloco({
               <col style={{ width: '2.75rem' }} />
               <col style={{ width: '3.5rem' }} />
               {ehGasto && <col style={{ width: '8rem' }} />}
-              {ehGasto && <col style={{ width: '5.5rem' }} />}
+              {ehGasto && <col style={{ width: '7.5rem' }} />}
               <col style={{ width: '4rem' }} />
             </colgroup>
             <thead>
@@ -505,7 +628,7 @@ function Bloco({
                 <th className="py-2 pr-3 font-medium">%</th>
                 <th className="py-2 pr-3 font-medium">Conta</th>
                 {ehGasto && <th className="py-2 pr-3 font-medium">Tag</th>}
-                {ehGasto && <th className="py-2 pr-3 font-medium">Comprovante</th>}
+                {ehGasto && <th className="py-2 pr-3 font-medium">Comprovantes</th>}
                 <th className="py-2 font-medium"></th>
               </tr>
             </thead>
@@ -538,12 +661,21 @@ function Bloco({
                     {ehGasto && <td className="py-2 pr-3 text-gray-500 break-words align-top">{item.tag || '—'}</td>}
                     {ehGasto && (
                       <td className="py-2 pr-3 align-top whitespace-nowrap">
-                        {item.comprovante_path ? (
-                          <button type="button" onClick={() => onAbrirComprovante?.(item.comprovante_path!)}
-                            data-cy={`btnVerComprovante-${item.id}`}
-                            className="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-700">
-                            <Paperclip size={14} /> Ver
-                          </button>
+                        {comprovantesDoLancamento(item).length > 0 ? (
+                          <div className="flex flex-col gap-1">
+                            {comprovantesDoLancamento(item).map((comprovante, indice) => (
+                              <button
+                                key={comprovante.path}
+                                type="button"
+                                title={comprovante.nome}
+                                onClick={() => onAbrirComprovante?.(comprovante.path)}
+                                data-cy={indice === 0 ? `btnVerComprovante-${item.id}` : `btnVerComprovante-${item.id}-${indice}`}
+                                className="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-700"
+                              >
+                                <Paperclip size={14} /> {comprovantesDoLancamento(item).length > 1 ? `Ver ${indice + 1}` : 'Ver'}
+                              </button>
+                            ))}
+                          </div>
                         ) : <span className="text-gray-300">—</span>}
                       </td>
                     )}

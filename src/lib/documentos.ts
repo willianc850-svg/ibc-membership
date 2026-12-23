@@ -15,6 +15,7 @@ export type Documento = {
   tipo: TipoDocumento;
   storage_path: string;
   pasta_id: string | null;
+  conteudo_texto?: string | null;
   criado_por: string | null;
   created_at: string;
 };
