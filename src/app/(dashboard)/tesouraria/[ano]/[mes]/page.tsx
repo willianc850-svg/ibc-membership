@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, Fragment } from 'react'
+import { useEffect, useMemo, useRef, useState, Fragment } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -583,27 +583,28 @@ function Bloco({
   const total = soma(itens.filter(entraNaConta))
   const colunas = ehGasto ? 8 : 6
   const editandoId = formAberto && form.id ? form.id : null
+  const novoAberto = formAberto && !form.id
+  const fimRef = useRef<HTMLDivElement>(null)
+  const acompanharFim = useRef(false)
+  const quantidadeAnterior = useRef(itens.length)
+
+  useEffect(() => {
+    if (!novoAberto) return
+    acompanharFim.current = true
+    fimRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [novoAberto])
+
+  useEffect(() => {
+    const cresceu = itens.length > quantidadeAnterior.current
+    quantidadeAnterior.current = itens.length
+    if (!acompanharFim.current || !cresceu || novoAberto) return
+    acompanharFim.current = false
+    fimRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [itens.length, novoAberto])
+
   return (
     <div data-cy={`blocoLancamento-${categoria}`} className="bg-white border border-gray-200 rounded-2xl p-5">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="font-medium text-gray-900">{titulo}</h3>
-        <button onClick={onNovo} data-cy={`btnAdicionarLancamento-${categoria}`} className="flex items-center gap-1 text-sm text-indigo-600 hover:text-indigo-700">
-          <Plus size={14} /> Adicionar
-        </button>
-      </div>
-
-      {formAberto && !form.id && (
-        <div className="mb-4">
-          <FormularioLancamento
-            form={form}
-            salvando={salvando}
-            ehGasto={ehGasto}
-            onChange={onChange}
-            onSalvar={onSalvar}
-            onFechar={onFechar}
-          />
-        </div>
-      )}
+      <h3 className="font-medium text-gray-900 mb-4">{titulo}</h3>
 
       {itens.length === 0 ? (
         <p data-cy={`vazioBloco-${categoria}`} className="text-sm text-gray-400">Nenhum lançamento neste bloco.</p>
@@ -714,6 +715,24 @@ function Bloco({
           </table>
         </div>
       )}
+
+      <div ref={fimRef} className="mt-4">
+        {novoAberto && (
+          <div className="mb-4">
+            <FormularioLancamento
+              form={form}
+              salvando={salvando}
+              ehGasto={ehGasto}
+              onChange={onChange}
+              onSalvar={onSalvar}
+              onFechar={onFechar}
+            />
+          </div>
+        )}
+        <button onClick={onNovo} data-cy={`btnAdicionarLancamento-${categoria}`} className="flex items-center gap-1 text-sm text-indigo-600 hover:text-indigo-700">
+          <Plus size={14} /> Adicionar
+        </button>
+      </div>
     </div>
   )
 }
