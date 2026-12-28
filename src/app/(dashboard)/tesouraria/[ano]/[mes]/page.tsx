@@ -425,12 +425,18 @@ function CardResumo({ rotulo, valor, cor, dataCy }: { rotulo: string; valor: num
   )
 }
 
+function chaveComentario(texto: string) {
+  return texto.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+}
+
 function FormularioLancamento({
-  form, salvando, ehGasto, onChange, onSalvar, onFechar,
+  form, salvando, ehGasto, comentariosSugeridos, categoria, onChange, onSalvar, onFechar,
 }: {
   form: FormLancamento
   salvando: boolean
   ehGasto: boolean
+  comentariosSugeridos: string[]
+  categoria: CategoriaLancamento
   onChange: (form: FormLancamento) => void
   onSalvar: (e: React.FormEvent) => void
   onFechar: () => void
@@ -469,7 +475,11 @@ function FormularioLancamento({
         value={form.valor} onChange={(e) => onChange({ ...form, valor: e.target.value })} />
       <input className={inputClass} placeholder="Comentário (opcional)"
         data-cy="inputComentarioLancamento"
+        list={`comentarios-${categoria}`}
         value={form.comentario} onChange={(e) => onChange({ ...form, comentario: e.target.value })} />
+      <datalist id={`comentarios-${categoria}`}>
+        {comentariosSugeridos.map((comentario) => <option key={comentario} value={comentario} />)}
+      </datalist>
       {ehGasto && (
         <>
           <select className={inputClass} value={form.tag}
@@ -587,6 +597,45 @@ function Bloco({
   const fimRef = useRef<HTMLDivElement>(null)
   const acompanharFim = useRef(false)
   const quantidadeAnterior = useRef(itens.length)
+  const [filtroComentario, setFiltroComentario] = useState('')
+
+  const gruposForaDaConta = useMemo(() => {
+    const mapa = new Map<string, { rotulo: string; itens: Lancamento[] }>()
+    for (const item of itens) {
+      if (entraNaConta(item)) continue
+      const comentario = item.comentario?.trim() ?? ''
+      if (!comentario) continue
+      const chave = chaveComentario(comentario)
+      const atual = mapa.get(chave)
+      if (atual) atual.itens.push(item)
+      else mapa.set(chave, { rotulo: comentario, itens: [item] })
+    }
+    return [...mapa.entries()].sort((a, b) => a[1].rotulo.localeCompare(b[1].rotulo, 'pt-BR'))
+  }, [itens])
+
+  const comentariosSugeridos = useMemo(() => {
+    const vistos = new Set<string>()
+    const lista: string[] = []
+    for (const item of itens) {
+      const comentario = item.comentario?.trim() ?? ''
+      if (!comentario) continue
+      const chave = chaveComentario(comentario)
+      if (vistos.has(chave)) continue
+      vistos.add(chave)
+      lista.push(comentario)
+    }
+    return lista.sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  }, [itens])
+
+  const grupoFiltrado = gruposForaDaConta.find(([chave]) => chave === filtroComentario)?.[1] ?? null
+  const itensVisiveis = grupoFiltrado ? grupoFiltrado.itens : itens
+  const somaFiltro = soma(itensVisiveis)
+
+  useEffect(() => {
+    if (filtroComentario && !gruposForaDaConta.some(([chave]) => chave === filtroComentario)) {
+      setFiltroComentario('')
+    }
+  }, [filtroComentario, gruposForaDaConta])
 
   useEffect(() => {
     if (!novoAberto) return
@@ -605,6 +654,29 @@ function Bloco({
   return (
     <div data-cy={`blocoLancamento-${categoria}`} className="bg-white border border-gray-200 rounded-2xl p-5">
       <h3 className="font-medium text-gray-900 mb-4">{titulo}</h3>
+
+      {gruposForaDaConta.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <label className="text-xs text-gray-500" htmlFor={`filtroComentario-${categoria}`}>Fora da conta</label>
+          <select
+            id={`filtroComentario-${categoria}`}
+            data-cy={`selectFiltroComentario-${categoria}`}
+            className="border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white"
+            value={filtroComentario}
+            onChange={(e) => setFiltroComentario(e.target.value)}
+          >
+            <option value="" data-cy={`optFiltroComentarioTodos-${categoria}`}>Todos os lançamentos</option>
+            {gruposForaDaConta.map(([chave, grupo]) => (
+              <option key={chave} value={chave} data-cy={`optFiltroComentario-${categoria}`}>{grupo.rotulo}</option>
+            ))}
+          </select>
+          {grupoFiltrado && (
+            <p data-cy={`somaFiltroComentario-${categoria}`} className="text-sm text-gray-700">
+              {grupoFiltrado.itens.length} {grupoFiltrado.itens.length === 1 ? 'lançamento' : 'lançamentos'} · Soma {formatarMoeda(somaFiltro)}
+            </p>
+          )}
+        </div>
+      )}
 
       {itens.length === 0 ? (
         <p data-cy={`vazioBloco-${categoria}`} className="text-sm text-gray-400">Nenhum lançamento neste bloco.</p>
@@ -634,7 +706,7 @@ function Bloco({
               </tr>
             </thead>
             <tbody>
-              {itens.map((item) => (
+              {itensVisiveis.map((item) => (
                 <Fragment key={item.id}>
                   <tr data-cy={`lancamentoItem-${item.id}`} className={`border-b border-gray-50 ${entraNaConta(item) ? '' : 'opacity-60'}`}>
                     <td className="py-2 pr-3 align-top">
@@ -692,6 +764,8 @@ function Bloco({
                           form={form}
                           salvando={salvando}
                           ehGasto={ehGasto}
+                          comentariosSugeridos={comentariosSugeridos}
+                          categoria={categoria}
                           onChange={onChange}
                           onSalvar={onSalvar}
                           onFechar={onFechar}
@@ -723,6 +797,8 @@ function Bloco({
               form={form}
               salvando={salvando}
               ehGasto={ehGasto}
+              comentariosSugeridos={comentariosSugeridos}
+              categoria={categoria}
               onChange={onChange}
               onSalvar={onSalvar}
               onFechar={onFechar}
