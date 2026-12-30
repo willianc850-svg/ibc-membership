@@ -13,7 +13,8 @@ import {
   percentual, soma, tipoDaCategoria,
   type CategoriaLancamento, type ComprovanteLancamento, type Lancamento,
 } from '@/lib/tesouraria'
-import { Loader2, Paperclip, Pencil, Plus, Trash2 } from 'lucide-react'
+import { exportarRelatorioBloco, type FormatoRelatorioBloco } from '@/lib/relatorio-bloco-tesouraria'
+import { FileDown, Loader2, Paperclip, Pencil, Plus, Trash2 } from 'lucide-react'
 
 const inputClass = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500'
 
@@ -344,6 +345,8 @@ function FichaMes() {
                 key={bloco.categoria}
                 categoria={bloco.categoria}
                 titulo={bloco.titulo}
+                ano={ano}
+                mes={mes}
                 itens={lista.filter((l) => l.categoria === bloco.categoria)}
                 ehGasto={false}
                 formAberto={formCategoria === bloco.categoria}
@@ -366,6 +369,8 @@ function FichaMes() {
                 key={bloco.categoria}
                 categoria={bloco.categoria}
                 titulo={bloco.titulo}
+                ano={ano}
+                mes={mes}
                 itens={lista.filter((l) => l.categoria === bloco.categoria)}
                 ehGasto
                 formAberto={formCategoria === bloco.categoria}
@@ -571,11 +576,13 @@ function FormularioLancamento({
 }
 
 function Bloco({
-  categoria, titulo, itens, ehGasto, formAberto, form, salvando,
+  categoria, titulo, ano, mes, itens, ehGasto, formAberto, form, salvando,
   onNovo, onEditar, onExcluir, onFechar, onChange, onSalvar, onAbrirComprovante, onAlternarConta,
 }: {
   categoria: CategoriaLancamento
   titulo: string
+  ano: number
+  mes: number
   itens: Lancamento[]
   ehGasto: boolean
   formAberto: boolean
@@ -598,11 +605,12 @@ function Bloco({
   const acompanharFim = useRef(false)
   const quantidadeAnterior = useRef(itens.length)
   const [filtroComentario, setFiltroComentario] = useState('')
+  const [menuRelatorio, setMenuRelatorio] = useState(false)
+  const [exportando, setExportando] = useState(false)
 
-  const gruposForaDaConta = useMemo(() => {
+  const gruposComentario = useMemo(() => {
     const mapa = new Map<string, { rotulo: string; itens: Lancamento[] }>()
     for (const item of itens) {
-      if (entraNaConta(item)) continue
       const comentario = item.comentario?.trim() ?? ''
       if (!comentario) continue
       const chave = chaveComentario(comentario)
@@ -627,15 +635,34 @@ function Bloco({
     return lista.sort((a, b) => a.localeCompare(b, 'pt-BR'))
   }, [itens])
 
-  const grupoFiltrado = gruposForaDaConta.find(([chave]) => chave === filtroComentario)?.[1] ?? null
+  const grupoFiltrado = gruposComentario.find(([chave]) => chave === filtroComentario)?.[1] ?? null
   const itensVisiveis = grupoFiltrado ? grupoFiltrado.itens : itens
   const somaFiltro = soma(itensVisiveis)
 
   useEffect(() => {
-    if (filtroComentario && !gruposForaDaConta.some(([chave]) => chave === filtroComentario)) {
+    if (filtroComentario && !gruposComentario.some(([chave]) => chave === filtroComentario)) {
       setFiltroComentario('')
     }
-  }, [filtroComentario, gruposForaDaConta])
+  }, [filtroComentario, gruposComentario])
+
+  async function exportar(formato: FormatoRelatorioBloco) {
+    setMenuRelatorio(false)
+    setExportando(true)
+    try {
+      await exportarRelatorioBloco({
+        itens: itensVisiveis,
+        ehGasto,
+        titulo,
+        mes,
+        ano,
+        categoria,
+        comentario: grupoFiltrado?.rotulo ?? null,
+        formato,
+      })
+    } finally {
+      setExportando(false)
+    }
+  }
 
   useEffect(() => {
     if (!novoAberto) return
@@ -653,11 +680,43 @@ function Bloco({
 
   return (
     <div data-cy={`blocoLancamento-${categoria}`} className="bg-white border border-gray-200 rounded-2xl p-5">
-      <h3 className="font-medium text-gray-900 mb-4">{titulo}</h3>
+      <div className="flex items-start justify-between gap-3 mb-4">
+        <h3 className="font-medium text-gray-900">{titulo}</h3>
+        {itens.length > 0 && (
+          <div className="relative">
+            <button
+              type="button"
+              data-cy={`btnRelatorioBloco-${categoria}`}
+              disabled={exportando}
+              aria-label="Relatório"
+              title="Relatório"
+              onClick={() => setMenuRelatorio((aberto) => !aberto)}
+              className="inline-flex items-center justify-center p-1.5 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+            >
+              <FileDown size={14} />
+            </button>
+            {menuRelatorio && (
+              <div className="absolute right-0 mt-1 w-28 bg-white border border-gray-200 rounded-lg shadow-sm z-10 py-1">
+                {(['csv', 'pdf', 'json'] as FormatoRelatorioBloco[]).map((formato) => (
+                  <button
+                    key={formato}
+                    type="button"
+                    data-cy={`btnExportar-${categoria}-${formato}`}
+                    onClick={() => exportar(formato)}
+                    className="block w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50"
+                  >
+                    {formato.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
-      {gruposForaDaConta.length > 0 && (
+      {gruposComentario.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-3">
-          <label className="text-xs text-gray-500" htmlFor={`filtroComentario-${categoria}`}>Fora da conta</label>
+          <label className="text-xs text-gray-500" htmlFor={`filtroComentario-${categoria}`}>Comentário</label>
           <select
             id={`filtroComentario-${categoria}`}
             data-cy={`selectFiltroComentario-${categoria}`}
@@ -666,7 +725,7 @@ function Bloco({
             onChange={(e) => setFiltroComentario(e.target.value)}
           >
             <option value="" data-cy={`optFiltroComentarioTodos-${categoria}`}>Todos os lançamentos</option>
-            {gruposForaDaConta.map(([chave, grupo]) => (
+            {gruposComentario.map(([chave, grupo]) => (
               <option key={chave} value={chave} data-cy={`optFiltroComentario-${categoria}`}>{grupo.rotulo}</option>
             ))}
           </select>
