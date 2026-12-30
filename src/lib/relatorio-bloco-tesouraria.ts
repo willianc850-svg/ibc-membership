@@ -89,10 +89,10 @@ export async function exportarRelatorioBloco({
     const XLSX = await import("xlsx");
     const cabecalho = cabecalhoRelatorio(ehGasto);
     const corpo = linhas.map((linha) => {
-      const campos: (string | number)[] = [
+      const campos: string[] = [
         linha.descricao,
         linha.data,
-        linha.valor,
+        formatarMoeda(linha.valor),
         linha.comentario,
         entraNoTotalTexto(linha.entra_no_total),
       ];
@@ -100,14 +100,6 @@ export async function exportarRelatorioBloco({
       return campos;
     });
     const planilha = XLSX.utils.aoa_to_sheet([cabecalho, ...corpo]);
-    const intervalo = XLSX.utils.decode_range(planilha["!ref"] ?? "A1");
-    for (let linha = 1; linha <= intervalo.e.r; linha++) {
-      const celula = planilha[XLSX.utils.encode_cell({ r: linha, c: 2 })];
-      if (!celula) continue;
-      celula.t = "n";
-      celula.z = '"R$" #,##0.00';
-      celula.w = formatarMoeda(Number(celula.v));
-    }
     planilha["!cols"] = ehGasto
       ? [
           { wch: 38 },
@@ -121,7 +113,7 @@ export async function exportarRelatorioBloco({
     if (planilha["!ref"]) planilha["!autofilter"] = { ref: planilha["!ref"] };
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, planilha, nomeDaPlanilha(titulo));
-    XLSX.writeFile(workbook, nome, { cellNF: true });
+    XLSX.writeFile(workbook, nome);
     return;
   }
 
