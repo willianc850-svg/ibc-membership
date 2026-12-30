@@ -697,7 +697,7 @@ function Bloco({
             </button>
             {menuRelatorio && (
               <div className="absolute right-0 mt-1 w-28 bg-white border border-gray-200 rounded-lg shadow-sm z-10 py-1">
-                {(['csv', 'pdf', 'json'] as FormatoRelatorioBloco[]).map((formato) => (
+                {(['xlsx', 'pdf', 'json'] as FormatoRelatorioBloco[]).map((formato) => (
                   <button
                     key={formato}
                     type="button"

@@ -6,7 +6,7 @@ import {
   type Lancamento,
 } from "@/lib/tesouraria";
 
-export type FormatoRelatorioBloco = "csv" | "pdf" | "json";
+export type FormatoRelatorioBloco = "xlsx" | "pdf" | "json";
 
 type LinhaRelatorio = {
   descricao: string;
@@ -40,9 +40,8 @@ function baixarArquivo(conteudo: BlobPart, nome: string, tipo: string) {
   URL.revokeObjectURL(url);
 }
 
-function csvCampo(valor: string) {
-  if (/[;"\n]/.test(valor)) return `"${valor.replace(/"/g, '""')}"`;
-  return valor;
+function nomeDaPlanilha(titulo: string) {
+  return titulo.replace(/[:\\/?*[\]]/g, " ").slice(0, 31) || "Lançamentos";
 }
 
 export async function exportarRelatorioBloco({
@@ -76,26 +75,36 @@ export async function exportarRelatorioBloco({
     return;
   }
 
-  if (formato === "csv") {
+  if (formato === "xlsx") {
+    const XLSX = await import("xlsx");
     const cabecalho = ehGasto
       ? ["descricao", "data", "valor", "comentario", "entra_no_total", "tag"]
       : ["descricao", "data", "valor", "comentario", "entra_no_total"];
     const corpo = linhas.map((linha) => {
-      const campos = [
-        csvCampo(linha.descricao),
-        csvCampo(linha.data),
-        String(linha.valor).replace(".", ","),
-        csvCampo(linha.comentario),
+      const campos: (string | number)[] = [
+        linha.descricao,
+        linha.data,
+        linha.valor,
+        linha.comentario,
         linha.entra_no_total ? "sim" : "nao",
       ];
-      if (ehGasto) campos.push(csvCampo(linha.tag));
-      return campos.join(";");
+      if (ehGasto) campos.push(linha.tag);
+      return campos;
     });
-    baixarArquivo(
-      `\uFEFF${[cabecalho.join(";"), ...corpo].join("\n")}`,
-      nome,
-      "text/csv;charset=utf-8",
-    );
+    const planilha = XLSX.utils.aoa_to_sheet([cabecalho, ...corpo]);
+    planilha["!cols"] = ehGasto
+      ? [
+          { wch: 36 },
+          { wch: 12 },
+          { wch: 12 },
+          { wch: 36 },
+          { wch: 16 },
+          { wch: 16 },
+        ]
+      : [{ wch: 36 }, { wch: 12 }, { wch: 12 }, { wch: 36 }, { wch: 16 }];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, planilha, nomeDaPlanilha(titulo));
+    XLSX.writeFile(workbook, nome);
     return;
   }
 
